@@ -822,3 +822,264 @@ logistic_cm_clean <- table(
 )
 
 print(logistic_cm_clean)
+
+# Logistic regression predictions without Status
+
+logistic_predictions_no_status <- factor(
+  ifelse(predicted_probabilities_final >= 0.5, 1, 0),
+  levels = c(0, 1)
+)
+
+logistic_cm_no_status <- table(
+  Actual = test_data$Churn,
+  Predicted = logistic_predictions_no_status
+)
+
+print(logistic_cm_no_status)
+
+# Random Forest without Status
+
+set.seed(123)
+
+rf_model_no_status <- randomForest(
+  Churn ~ . - Customer.Value - Status,
+  data = train_data,
+  ntree = 500,
+  importance = TRUE
+)
+
+print(rf_model_no_status)
+
+# Random Forest predictions without Status
+
+rf_probabilities_no_status <- predict(
+  rf_model_no_status,
+  newdata = test_data,
+  type = "prob"
+)
+
+rf_predictions_no_status <- factor(
+  ifelse(rf_probabilities_no_status[, "1"] >= 0.5, 1, 0),
+  levels = c(0, 1)
+)
+
+rf_cm_no_status <- table(
+  Actual = test_data$Churn,
+  Predicted = rf_predictions_no_status
+)
+
+print(rf_cm_no_status)
+
+roc_rf_no_status <- roc(
+  response = test_data$Churn,
+  predictor = rf_probabilities_no_status[, "1"]
+)
+
+auc(roc_rf_no_status)
+
+# Decision tree without Status
+
+set.seed(123)
+
+tree_model_no_status <- rpart(
+  Churn ~ . - Customer.Value - Status,
+  data = train_data,
+  method = "class"
+)
+
+print(tree_model_no_status)
+
+# Examine decision tree complexity
+
+printcp(tree_model_no_status)
+
+plotcp(tree_model_no_status)
+
+# Prune decision tree without Status
+
+pruned_tree_no_status <- prune(
+  tree_model_no_status,
+  cp = 0.019608
+)
+
+print(pruned_tree_no_status)
+
+# Plot the pruned decision tree
+
+rpart.plot(pruned_tree_no_status)
+
+# Predict probabilities on test data
+
+tree_probabilities_no_status <- predict(
+  pruned_tree_no_status,
+  newdata = test_data,
+  type = "prob"
+)
+
+# Convert probabilities into classifications
+
+tree_predictions_no_status <- factor(
+  ifelse(tree_probabilities_no_status[, "1"] >= 0.5, 1, 0),
+  levels = c(0, 1)
+)
+
+# Generate confusion matrix
+
+tree_cm_no_status <- table(
+  Actual = test_data$Churn,
+  Predicted = tree_predictions_no_status
+)
+
+print(tree_cm_no_status)
+
+roc_tree_no_status <- roc(
+  response = test_data$Churn,
+  predictor = tree_probabilities_no_status[, "1"]
+)
+
+auc(roc_tree_no_status)
+
+# Prepare neural network data without Status
+
+train_nn_x_no_status <- model.matrix(
+  Churn ~ . - Customer.Value - Status,
+  data = train_data
+)[, -1]
+
+test_nn_x_no_status <- model.matrix(
+  Churn ~ . - Customer.Value - Status,
+  data = test_data
+)[, -1]
+
+# Calculate scaling values from training data only
+
+train_means_no_status <- apply(
+  train_nn_x_no_status, 2, mean
+)
+
+train_sds_no_status <- apply(
+  train_nn_x_no_status, 2, sd
+)
+
+# Standardise training and test data
+
+train_nn_scaled_no_status <- scale(
+  train_nn_x_no_status,
+  center = train_means_no_status,
+  scale = train_sds_no_status
+)
+
+test_nn_scaled_no_status <- scale(
+  test_nn_x_no_status,
+  center = train_means_no_status,
+  scale = train_sds_no_status
+)
+
+# Prepare neural network datasets without Status
+
+train_nn_no_status <- data.frame(
+  Churn = as.numeric(as.character(train_data$Churn)),
+  train_nn_scaled_no_status
+)
+
+test_nn_no_status <- data.frame(
+  Churn = as.numeric(as.character(test_data$Churn)),
+  test_nn_scaled_no_status
+)
+
+# Check dimensions
+
+dim(train_nn_no_status)
+dim(test_nn_no_status)
+
+# Check structure
+
+str(train_nn_no_status)
+
+# Train neural network without Status
+
+set.seed(123)
+
+nn_model_no_status <- neuralnet(
+  Churn ~ .,
+  data = train_nn_no_status,
+  hidden = c(3, 3),
+  act.fct = "logistic",
+  linear.output = FALSE,
+  algorithm = "rprop+",
+  threshold = 0.5,
+  stepmax = 50000,
+  lifesign = "minimal"
+)
+
+# Inspect model results
+
+nn_model_no_status$result.matrix
+
+# Generate predictions from the neural network
+
+nn_predictions_no_status <- compute(
+  nn_model_no_status,
+  test_nn_no_status[, -1]
+)
+
+# Extract predicted probabilities
+
+nn_probabilities_no_status <- nn_predictions_no_status$net.result
+
+# Convert probabilities into class predictions using 0.5 threshold
+
+nn_classes_no_status <- factor(
+  ifelse(nn_probabilities_no_status >= 0.5, 1, 0),
+  levels = c(0, 1)
+)
+
+# Create confusion matrix
+
+nn_cm_no_status <- table(
+  Actual = test_nn_no_status$Churn,
+  Predicted = nn_classes_no_status
+)
+
+nn_cm_no_status
+
+# Calculate neural network performance without Status
+
+TN <- 469
+FP <- 11
+FN <- 35
+TP <- 54
+
+accuracy_nn_no_status <- (TP + TN) / (TP + TN + FP + FN)
+
+sensitivity_nn_no_status <- TP / (TP + FN)
+
+specificity_nn_no_status <- TN / (TN + FP)
+
+precision_nn_no_status <- TP / (TP + FP)
+
+f1_nn_no_status <- 2 * (
+  precision_nn_no_status * sensitivity_nn_no_status
+) / (
+  precision_nn_no_status + sensitivity_nn_no_status
+)
+
+# Calculate ROC-AUC
+
+roc_nn_no_status <- roc(
+  response = test_nn_no_status$Churn,
+  predictor = as.vector(nn_probabilities_no_status)
+)
+
+auc_nn_no_status <- auc(roc_nn_no_status)
+
+# Display results
+
+round(c(
+  Accuracy = accuracy_nn_no_status,
+  Sensitivity = sensitivity_nn_no_status,
+  Specificity = specificity_nn_no_status,
+  Precision = precision_nn_no_status,
+  F1 = f1_nn_no_status,
+  AUC = as.numeric(auc_nn_no_status)
+), 4)
