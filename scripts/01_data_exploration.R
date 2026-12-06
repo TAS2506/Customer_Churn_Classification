@@ -1,15 +1,24 @@
 # Customer Churn Classification Project
-##################################
+# =====================================
 # Step 1: IMPORTING THE DATASET
-##################################
+# =====================================
 
 #Installs the required packages if they are not installed
 install.packages("tidyverse")
 install.packages("rpart")
+install.packages("rpart.plot")
+install.packages("randomForest")
+install.packages("neuralnet")
+install.packages("caret")
 
 # Loads the required packages
 library(tidyverse)
 library(rpart)
+library(rpart.plot)
+library(pROC)
+library(randomForest)
+library(neuralnet)
+library(caret)
 
 # Imports the data set
 churn <- read.csv("data/Customer_Churn.csv")
@@ -131,8 +140,7 @@ table(churn_clean$Churn)
 # Check the dimensions
 dim(churn_clean)
 
-install.packages("caret")
-library(caret)
+
 set.seed(123)
 
 train_index <- createDataPartition(
@@ -363,8 +371,7 @@ data.frame(
     2
   )
 )
-install.packages("pROC")
-library(pROC)
+
 # Calculate ROC curve
 roc_logistic <- roc(
   response = test_data$Churn,
@@ -458,3 +465,360 @@ roc_logistic_final <- roc(
 # Display AUC
 auc(roc_logistic_final)
 
+# ============================================================
+# 4.2 Decision Tree Classification
+# ============================================================
+
+# 4.2.1 Fitting the Initial Decision Tree
+
+set.seed(123)
+
+tree_model <- rpart(
+  Churn ~ . - Customer.Value,
+  data = train_data,
+  method = "class"
+)
+
+# Display the model
+print(tree_model)
+
+# Display the complexity parameter table
+printcp(tree_model)
+
+# 4.2.2 Evaluating Tree Complexity and Pruning
+
+# Plot cross-validation results
+plotcp(tree_model)
+
+# 4.2.3 Pruning the Decision Tree
+
+# Prune the tree using the selected complexity parameter
+pruned_tree <- prune(
+  tree_model,
+  cp = 0.012605
+)
+
+# Display the pruned tree
+print(pruned_tree)
+
+# 4.2.3 Pruning the Decision Tree
+
+# Prune the tree using the selected complexity parameter
+pruned_tree <- prune(
+  tree_model,
+  cp = 0.012605
+)
+
+# Display the pruned tree
+print(pruned_tree)
+
+printcp(pruned_tree)
+
+# 4.2.4 Visualising the Pruned Decision Tree
+
+rpart.plot(
+  pruned_tree,
+  type = 2,
+  extra = 104,
+  fallen.leaves = TRUE,
+  tweak = 1.4,
+  cex = 0.8,
+  faclen = 0,
+  shadow.col = "grey",
+  nn = TRUE,
+  main = "Pruned Decision Tree for Customer Churn"
+)
+
+# 4.2.5 Decision Tree Model Evaluation
+# Predict churn probabilities
+tree_probabilities <- predict(
+  pruned_tree,
+  newdata = test_data,
+  type = "prob"
+)
+
+# Convert probabilities into predicted classes
+tree_predictions <- factor(
+  ifelse(tree_probabilities[, "1"] >= 0.5, 1, 0),
+  levels = c(0, 1)
+)
+tree_cm <- table(
+  Actual = test_data$Churn,
+  Predicted = tree_predictions
+)
+
+print(tree_cm)
+
+# Calculate decision tree performance metrics
+
+TN <- tree_cm[1, 1]
+FP <- tree_cm[1, 2]
+FN <- tree_cm[2, 1]
+TP <- tree_cm[2, 2]
+
+tree_accuracy <- (TP + TN) / sum(tree_cm)
+tree_sensitivity <- TP / (TP + FN)
+tree_specificity <- TN / (TN + FP)
+tree_precision <- TP / (TP + FP)
+tree_f1 <- 2 * (tree_precision * tree_sensitivity) /
+  (tree_precision + tree_sensitivity)
+
+# Display results
+tree_accuracy
+tree_sensitivity
+tree_specificity
+tree_precision
+tree_f1
+
+# Calculate ROC curve for decision tree
+
+roc_tree <- roc(
+  response = test_data$Churn,
+  predictor = tree_probabilities[, "1"]
+)
+
+# Display AUC
+auc(roc_tree)
+
+# ============================================================
+# 4.3 Random Forest Classification
+# ============================================================
+
+# 4.3.1 Fitting the Initial Random Forest Model
+set.seed(123)
+
+rf_model <- randomForest(
+  Churn ~ . - Customer.Value,
+  data = train_data,
+  ntree = 500,
+  importance = TRUE
+)
+
+# Display model results
+print(rf_model)
+
+# 4.3.2 Random Forest Variable Importance
+
+# Calculate variable importance
+importance(rf_model)
+
+# Plot variable importance
+varImpPlot(
+  rf_model,
+  main = "Random Forest Variable Importance"
+)
+
+# 4.3.3 Random Forest Model Evaluation
+
+# Predict churn probabilities
+rf_probabilities <- predict(
+  rf_model,
+  newdata = test_data,
+  type = "prob"
+)
+
+# Convert probabilities into predicted classes
+rf_predictions <- factor(
+  ifelse(rf_probabilities[, "1"] >= 0.5, 1, 0),
+  levels = c(0, 1)
+)
+
+# Create confusion matrix
+rf_cm <- table(
+  Actual = test_data$Churn,
+  Predicted = rf_predictions
+)
+
+print(rf_cm)
+
+# Calculate Random Forest performance measures
+
+TN <- rf_cm[1, 1]
+FP <- rf_cm[1, 2]
+FN <- rf_cm[2, 1]
+TP <- rf_cm[2, 2]
+
+rf_accuracy <- (TP + TN) / sum(rf_cm)
+rf_sensitivity <- TP / (TP + FN)
+rf_specificity <- TN / (TN + FP)
+rf_precision <- TP / (TP + FP)
+rf_f1 <- 2 * (rf_precision * rf_sensitivity) /
+  (rf_precision + rf_sensitivity)
+
+# Display results as percentages
+
+rf_metrics <- c(
+  Accuracy = rf_accuracy,
+  Sensitivity = rf_sensitivity,
+  Specificity = rf_specificity,
+  Precision = rf_precision,
+  F1_Score = rf_f1
+)
+
+round(rf_metrics * 100, 2)
+
+# Calculate ROC curve and AUC
+
+roc_rf <- roc(
+  response = test_data$Churn,
+  predictor = rf_probabilities[, "1"]
+)
+
+auc(roc_rf)
+
+# ============================================================
+# 4.4 Deep Learning: Neural Network Classification
+# ============================================================
+
+# 4.4.1 Preparing Data for the Neural Network
+
+# Convert training predictors into numerical indicator variables
+
+train_nn_x <- model.matrix(
+  Churn ~ . - Customer.Value,
+  data = train_data
+)[, -1]
+
+# Convert testing predictors in the same way
+
+test_nn_x <- model.matrix(
+  Churn ~ . - Customer.Value,
+  data = test_data
+)[, -1]
+
+dim(train_nn_x)
+dim(test_nn_x)
+
+# Calculate means and standard deviations from training data
+
+train_means <- apply(train_nn_x, 2, mean)
+train_sds <- apply(train_nn_x, 2, sd)
+
+# Standardise training predictors
+
+train_nn_scaled <- scale(
+  train_nn_x,
+  center = train_means,
+  scale = train_sds
+)
+
+# Standardise testing predictors using training values
+
+test_nn_scaled <- scale
+
+round(apply(train_nn_scaled, 2, mean), 3)
+round(apply(train_nn_scaled, 2, sd), 3)
+
+# Convert churn target into numerical values
+
+train_nn <- data.frame(
+  Churn = as.numeric(as.character(train_data$Churn)),
+  train_nn_scaled
+)
+
+test_nn <- data.frame(
+  Churn = as.numeric(as.character(test_data$Churn)),
+  test_nn_scaled
+)
+
+str(train_nn)
+str(test_nn)
+
+# 4.4.2 Fitting the Neural Network Model
+
+set.seed(123)
+
+nn_model <- neuralnet(
+  Churn ~ .,
+  data = train_nn,
+  hidden = c(3, 3),
+  act.fct = "logistic",
+  linear.output = FALSE,
+  algorithm = "rprop+",
+  threshold = 0.5,
+  stepmax = 50000,
+  lifesign = "minimal"
+)
+names(nn_model)
+nn_model$result.matrix
+
+plot(nn_model, rep = 1)
+
+# 4.4.3 Neural Network Model Evaluation
+
+# Predict churn probabilities for test data
+
+nn_predictions <- compute(
+  nn_model,
+  test_nn[, -1]
+)
+
+# Extract predicted probabilities
+
+nn_probabilities <- nn_predictions$net.result
+
+# Convert probabilities into predicted classes
+
+nn_classes <- factor(
+  ifelse(nn_probabilities >= 0.5, 1, 0),
+  levels = c(0, 1)
+)
+
+# Create confusion matrix
+
+nn_cm <- table(
+  Actual = test_nn$Churn,
+  Predicted = nn_classes
+)
+
+print(nn_cm)
+
+# Calculate neural network performance measures
+
+TN <- nn_cm[1, 1]
+FP <- nn_cm[1, 2]
+FN <- nn_cm[2, 1]
+TP <- nn_cm[2, 2]
+
+nn_accuracy <- (TP + TN) / sum(nn_cm)
+nn_sensitivity <- TP / (TP + FN)
+nn_specificity <- TN / (TN + FP)
+nn_precision <- TP / (TP + FP)
+
+nn_f1 <- 2 * (nn_precision * nn_sensitivity) /
+  (nn_precision + nn_sensitivity)
+
+# Display performance measures
+
+nn_metrics <- c(
+  Accuracy = nn_accuracy,
+  Sensitivity = nn_sensitivity,
+  Specificity = nn_specificity,
+  Precision = nn_precision,
+  F1_Score = nn_f1
+)
+
+round(nn_metrics * 100, 2)
+
+# Calculate neural network ROC curve and AUC
+
+roc_nn <- roc(
+  response = test_nn$Churn,
+  predictor = as.vector(nn_probabilities)
+)
+
+auc(roc_nn)
+
+# Predictions from the final logistic regression model
+
+logistic_predictions_clean <- factor(
+  ifelse(predicted_probabilities_clean >= 0.5, 1, 0),
+  levels = c(0, 1)
+)
+
+logistic_cm_clean <- table(
+  Actual = test_data$Churn,
+  Predicted = logistic_predictions_clean
+)
+
+print(logistic_cm_clean)
